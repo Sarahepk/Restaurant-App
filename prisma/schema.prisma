@@ -1,8 +1,57 @@
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
+  importFileExtension = "ts"
 }
 
 datasource db {
   provider = "sqlite"
+}
+
+model Location {
+  id           String        @id
+  name         String
+  tables       DiningTable[]
+  reservations Reservation[]
+}
+
+model DiningTable {
+  id           Int                @id @default(autoincrement())
+  locationId   String
+  location     Location           @relation(fields: [locationId], references: [id])
+  number       String
+  capacity     Int
+  reservations ReservationTable[]
+
+  @@unique([locationId, number])
+}
+
+model Reservation {
+  id         Int                @id @default(autoincrement())
+  locationId String
+  location   Location           @relation(fields: [locationId], references: [id])
+  day        String
+  start      String
+  end        String
+  partySize  Int
+  source     ReservationSource
+  guestName  String?
+  tables     ReservationTable[]
+
+  @@index([day, locationId, start])
+}
+
+enum ReservationSource {
+  PHONE
+  GOOGLE
+}
+
+model ReservationTable {
+  reservationId Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  tableId       Int
+  table         DiningTable @relation(fields: [tableId], references: [id])
+
+  @@id([reservationId, tableId])
+  @@index([tableId])
 }
