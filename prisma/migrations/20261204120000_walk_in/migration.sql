@@ -1,0 +1,2 @@
+-- Reservation.source is stored as TEXT in SQLite.
+-- Prisma adds WALK_IN without a table rewrite or changes to existing rows.

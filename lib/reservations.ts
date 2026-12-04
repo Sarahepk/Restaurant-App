@@ -1,6 +1,6 @@
 import { Prisma } from "../generated/prisma/client.ts";
 import { db } from "./db.ts";
-import { type BookingWindow, type FieldErrors, windowErrors } from "./reservation-fields.ts";
+import { type BookingWindow, type FieldErrors, berlinBookingTime, windowErrors } from "./reservation-fields.ts";
 
 export type BookingState = { errors?: FieldErrors; message?: string };
 
@@ -22,21 +22,33 @@ export async function availableTables(window: BookingWindow) {
 const conflict = { errors: { tables: "Mindestens ein Tisch ist inzwischen belegt. Wähle freie Tische aus." } };
 
 export async function createReservation(form: FormData): Promise<BookingState & { day?: string; id?: number }> {
+  return saveBooking(form);
+}
+
+export async function createWalkIn(form: FormData, now = new Date()) {
+  return saveBooking(form, berlinBookingTime(now));
+}
+
+async function saveBooking(
+  form: FormData,
+  arrival?: Pick<BookingWindow, "day" | "start">,
+): Promise<BookingState & { day?: string; id?: number }> {
   const read = (name: string) => String(form.get(name) ?? "").trim();
-  const window = { locationId: read("locationId"), day: read("day"), start: read("start"), end: read("end") };
+  const window = { locationId: read("locationId"), day: arrival?.day ?? read("day"), start: arrival?.start ?? read("start"), end: read("end") };
   const errors = windowErrors(window);
   const partySize = Number(read("partySize"));
-  const source = read("source");
+  const source = arrival ? "WALK_IN" : read("source");
+  const validSource = source === "PHONE" || source === "GOOGLE" || (arrival && source === "WALK_IN");
   const guestName = read("guestName");
   const tableIds = [...new Set(form.getAll("tableId").map(Number))];
 
   if (!Number.isSafeInteger(partySize) || partySize < 1) errors.partySize = "Gib eine ganze Personenzahl ab 1 ein.";
-  if (source !== "PHONE" && source !== "GOOGLE") errors.source = "Wähle Telefon oder Google.";
+  if (!validSource) errors.source = "Wähle Telefon oder Google.";
   if (guestName.length > 120) errors.guestName = "Der Name darf höchstens 120 Zeichen haben.";
   if (!tableIds.length || tableIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
     errors.tables = "Wähle mindestens einen Tisch aus.";
   }
-  if (Object.keys(errors).length || (source !== "PHONE" && source !== "GOOGLE")) return { errors };
+  if (Object.keys(errors).length || !validSource) return { errors };
 
   const location = await db.location.findUnique({
     where: { id: window.locationId },

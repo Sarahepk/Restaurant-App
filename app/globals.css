@@ -96,3 +96,31 @@ input:not([type="checkbox"]), select {
   .booking { grid-template-columns: minmax(0, 1fr) auto auto; gap: .35rem .65rem; }
   .booking-time { grid-column: 1 / -1; }
 }
+
+.occupancy { margin-bottom: 1.25rem; }
+.occupancy-locations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.occupancy-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: .45rem;
+  margin-block: .7rem;
+}
+.occupancy-tables li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem;
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.occupancy-tables small { display: block; color: var(--muted); }
+.source[data-occupied="true"] { background: #f0e2d9; color: #774331; }
+.occupancy-action { display: inline-flex; align-items: center; margin-top: .25rem; }
+.form-switch { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .occupancy-locations { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

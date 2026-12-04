@@ -1,23 +1,42 @@
-import { CalendarDays, CheckCircle2, Clock3, MapPin, Utensils, Users } from "lucide-react";
+import { Armchair, CalendarDays, CheckCircle2, Clock3, MapPin, Utensils, Users } from "lucide-react";
 import { db } from "../lib/db";
-import { isBookingDay, sourceLabels, todayInBerlin } from "../lib/reservation-fields";
+import { berlinBookingTime, isBookingDay, sourceLabels } from "../lib/reservation-fields";
 import { ReservationForm } from "./reservation-form";
 
 export const dynamic = "force-dynamic";
 
-type Query = { day?: string; saved?: string };
+type Query = { day?: string; saved?: string; walkIn?: string };
 
 export default async function Home({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
-  const day = typeof query.day === "string" && isBookingDay(query.day) ? query.day : todayInBerlin();
+  const now = berlinBookingTime();
+  const day = typeof query.day === "string" && isBookingDay(query.day) ? query.day : now.day;
   const [locations, reservations] = await Promise.all([
-    db.location.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.location.findMany({
+      orderBy: { name: "asc" },
+      select: {
+        id: true, name: true,
+        tables: {
+          orderBy: { number: "asc" },
+          select: {
+            id: true, number: true, capacity: true,
+            reservations: {
+              where: { reservation: { day: now.day, start: { lte: now.start }, end: { gt: now.start } } },
+              select: { reservationId: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    }),
     db.reservation.findMany({
       where: { day },
       include: { tables: { include: { table: true }, orderBy: { table: { number: "asc" } } } },
       orderBy: [{ start: "asc" }, { id: "asc" }],
     }),
   ]);
+  const saved = reservations.find((booking) => String(booking.id) === query.saved);
+  const walkInLocation = locations.find((location) => location.id === query.walkIn);
   const dateLabel = new Intl.DateTimeFormat("de-DE", { dateStyle: "full", timeZone: "UTC" }).format(new Date(day));
 
   return (
@@ -30,9 +49,46 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
       </header>
       <main className="shell workspace">
         <h1>Reservierungen</h1>
-        {reservations.some((booking) => String(booking.id) === query.saved) && <p className="success" role="status">
-          <CheckCircle2 size={19} aria-hidden="true" /> Die Reservierung wurde gespeichert.
+        {saved && <p className="success" role="status">
+          <CheckCircle2 size={19} aria-hidden="true" /> {saved.source === "WALK_IN" ? "Der Walk-in wurde gespeichert." : "Die Reservierung wurde gespeichert."}
         </p>}
+        <section className="panel occupancy" aria-labelledby="occupancy-title">
+          <div className="overview-header">
+            <div className="section-heading">
+              <span className="section-icon"><Armchair size={19} aria-hidden="true" /></span>
+              <div><h2 id="occupancy-title">Aktuelle Tischbelegung</h2><p className="muted">Stand {now.start} Uhr</p></div>
+            </div>
+            <form action="/">
+              <input type="hidden" name="day" value={day} />
+              <button className="secondary" type="submit">Aktualisieren</button>
+            </form>
+          </div>
+          <div className="occupancy-locations">
+            {locations.map((location) => {
+              const freeSeats = location.tables.reduce((total, table) =>
+                total + (table.reservations.length ? 0 : table.capacity), 0);
+              return (
+                <section key={location.id} className="location" aria-labelledby={location.id + "-occupancy-title"}>
+                  <h3 id={location.id + "-occupancy-title"}><MapPin size={17} aria-hidden="true" /> {location.name}</h3>
+                  <p className="muted">{freeSeats} freie Plätze</p>
+                  {location.tables.length ? <ul className="occupancy-tables">
+                    {location.tables.map((table) => (
+                      <li key={table.id}>
+                        <span>Tisch {table.number}<small>{table.capacity} Plätze</small></span>
+                        <span className="source" data-occupied={Boolean(table.reservations.length)}>
+                          {table.reservations.length ? "Belegt" : "Frei"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul> : <p className="empty">Für diesen Standort sind noch keine Tische hinterlegt.</p>}
+                  <a className="secondary occupancy-action" href={`/?day=${now.day}&walkIn=${encodeURIComponent(location.id)}#booking-title`}>
+                    Walk-in erfassen
+                  </a>
+                </section>
+              );
+            })}
+          </div>
+        </section>
         <div className="workspace-grid">
           <section className="panel overview" aria-labelledby="overview-title">
             <div className="overview-header">
@@ -73,7 +129,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
               );
             })}
           </section>
-          <ReservationForm key={day + ":" + (query.saved ?? "")} locations={locations} day={day} />
+          <ReservationForm key={JSON.stringify([day, query.saved, walkInLocation?.id])} locations={locations} day={day}
+            walkIn={walkInLocation && { ...now, locationId: walkInLocation.id }} />
         </div>
       </main>
     </>

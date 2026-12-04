@@ -2,16 +2,24 @@
 
 import { redirect } from "next/navigation";
 import type { BookingWindow } from "../lib/reservation-fields";
-import { availableTables, createReservation, type BookingState } from "../lib/reservations";
+import { availableTables, createReservation, createWalkIn, type BookingState } from "../lib/reservations";
 
 export async function loadAvailableTables(window: BookingWindow) {
   return availableTables(window);
 }
 
 export async function saveReservation(_previous: BookingState, form: FormData): Promise<BookingState> {
+  return saveBooking(createReservation, form);
+}
+
+export async function saveWalkIn(_previous: BookingState, form: FormData): Promise<BookingState> {
+  return saveBooking(createWalkIn, form);
+}
+
+async function saveBooking(create: typeof createReservation, form: FormData): Promise<BookingState> {
   let saved: Awaited<ReturnType<typeof createReservation>>;
   try {
-    saved = await createReservation(form);
+    saved = await create(form);
   } catch (error) {
     console.error("Reservierung konnte nicht gespeichert werden", error);
     return { message: "Die Reservierung konnte gerade nicht gespeichert werden. Bitte versuche es erneut." };

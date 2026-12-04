@@ -7,7 +7,8 @@ export type BookingWindow = {
 
 export type FieldErrors = Partial<Record<keyof BookingWindow | "partySize" | "source" | "guestName" | "tables", string>>;
 
-export const sourceLabels = { PHONE: "Telefon", GOOGLE: "Google" };
+export const reservationSources = { PHONE: "Telefon", GOOGLE: "Google" };
+export const sourceLabels = { ...reservationSources, WALK_IN: "Walk-in" };
 
 export function isBookingDay(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith("0000")) return false;
@@ -28,8 +29,14 @@ export function windowErrors({ locationId, day, start, end }: BookingWindow): Fi
   };
 }
 
-export function todayInBerlin() {
-  return new Intl.DateTimeFormat("fr-CA", {
-    timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
+export function berlinBookingTime(now = new Date()) {
+  const options = { timeZone: "Europe/Berlin" };
+  return {
+    day: new Intl.DateTimeFormat("fr-CA", {
+      ...options, year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(now),
+    start: new Intl.DateTimeFormat("de-DE", {
+      ...options, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(now),
+  };
 }

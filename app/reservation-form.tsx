@@ -2,15 +2,17 @@
 
 import { CalendarPlus, Check, Armchair } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
-import { sourceLabels, windowErrors, type BookingWindow, type FieldErrors } from "../lib/reservation-fields";
-import { loadAvailableTables, saveReservation } from "./actions";
+import { reservationSources, windowErrors, type BookingWindow, type FieldErrors } from "../lib/reservation-fields";
+import { loadAvailableTables, saveReservation, saveWalkIn } from "./actions";
 
 type Location = { id: string; name: string };
 type Table = { id: number; number: string; capacity: number };
 
-export function ReservationForm({ locations, day }: { locations: Location[]; day: string }) {
-  const [state, submit, pending] = useActionState(saveReservation, {});
-  const [window, setWindow] = useState<BookingWindow>({ locationId: locations[0]?.id ?? "", day, start: "", end: "" });
+type FormProps = { locations: Location[]; day: string; walkIn?: Omit<BookingWindow, "end"> };
+
+export function ReservationForm({ locations, day, walkIn }: FormProps) {
+  const [state, submit, pending] = useActionState(walkIn ? saveWalkIn : saveReservation, {});
+  const [window, setWindow] = useState<BookingWindow>({ locationId: locations[0]?.id ?? "", day, start: "", ...walkIn, end: "" });
   const [partySize, setPartySize] = useState("2");
   const [source, setSource] = useState("PHONE");
   const [guestName, setGuestName] = useState("");
@@ -65,7 +67,10 @@ export function ReservationForm({ locations, day }: { locations: Location[]; day
     <section className="panel booking-panel" aria-labelledby="booking-title">
       <div className="section-heading">
         <span className="section-icon"><CalendarPlus size={19} aria-hidden="true" /></span>
-        <h2 id="booking-title">Neue Reservierung</h2>
+        <div>
+          <h2 id="booking-title">{walkIn ? "Walk-in erfassen" : "Neue Reservierung"}</h2>
+          {walkIn && <a className="form-switch muted" href={`/?day=${day}#booking-title`}>Zur Reservierung</a>}
+        </div>
       </div>
       <form action={submit} className="booking-form">
         <div className="field">
@@ -76,19 +81,22 @@ export function ReservationForm({ locations, day }: { locations: Location[]; day
           </select>
           {fieldError("locationId")}
         </div>
-        <div className="field">
+        {!walkIn && <div className="field">
           <label htmlFor="day">Datum *</label>
           <input id="day" name="day" type="date" required value={window.day}
             onChange={(event) => changeWindow("day", event.target.value)} {...accessibility("day")} />
           {fieldError("day")}
-        </div>
+        </div>}
         <div className="field-pair">
-          <div className="field">
+          {walkIn ? <div className="field">
+            <label>Ankunft</label>
+            <p className="booking-time">Jetzt</p>
+          </div> : <div className="field">
             <label htmlFor="start">Ankunft *</label>
             <input id="start" name="start" type="time" required value={window.start}
               onChange={(event) => changeWindow("start", event.target.value)} {...accessibility("start")} />
             {fieldError("start")}
-          </div>
+          </div>}
           <div className="field">
             <label htmlFor="end">Ende *</label>
             <input id="end" name="end" type="time" required value={window.end}
@@ -103,14 +111,14 @@ export function ReservationForm({ locations, day }: { locations: Location[]; day
               onChange={(event) => setPartySize(event.target.value)} {...accessibility("partySize")} />
             {fieldError("partySize")}
           </div>
-          <div className="field">
+          {!walkIn && <div className="field">
             <label htmlFor="source">Herkunft *</label>
             <select id="source" name="source" required value={source}
               onChange={(event) => setSource(event.target.value)} {...accessibility("source")}>
-              {Object.entries(sourceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(reservationSources).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
             {fieldError("source")}
-          </div>
+          </div>}
         </div>
         <div className="field">
           <label htmlFor="guestName">Gastname <span className="muted">(optional)</span></label>
@@ -123,7 +131,8 @@ export function ReservationForm({ locations, day }: { locations: Location[]; day
           {!complete ? <p className="picker-note">
             {window.start && window.end && window.end <= window.start
               ? "Die Endzeit muss am selben Tag nach der Ankunft liegen."
-              : "Wähle Datum, Ankunft und Ende, um freie Tische zu sehen."}
+              : walkIn ? "Gib das geplante Ende ein, um freie Tische zu sehen."
+                : "Wähle Datum, Ankunft und Ende, um freie Tische zu sehen."}
           </p> : loadError ? <p className="picker-note" role="alert">
             Tische konnten nicht geladen werden.{" "}
             <button type="button" onClick={() => { setLoadError(false); setLoading(true); setReload(reload + 1); }}>
@@ -147,7 +156,7 @@ export function ReservationForm({ locations, day }: { locations: Location[]; day
         </fieldset>
         {state.message && <p className="field-error" role="alert">{state.message}</p>}
         <button className="primary" type="submit" disabled={pending || loading}>
-          <Check size={18} aria-hidden="true" /> {pending ? "Wird gespeichert …" : "Reservierung speichern"}
+          <Check size={18} aria-hidden="true" /> {pending ? "Wird gespeichert …" : walkIn ? "Walk-in speichern" : "Reservierung speichern"}
         </button>
       </form>
     </section>

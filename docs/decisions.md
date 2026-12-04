@@ -8,3 +8,9 @@
 - Die erste Migration richtet beide Standorte mit fiktiven Tischen und Kapazitäten für die lokale Nutzung ein. Die tatsächlichen Tischpläne sind noch offen.
 - Die Datenbank prüft Tischzuweisungen beim Speichern erneut, damit auch zwei gleichzeitig abgeschickte Buchungen denselben Tisch nicht für überschneidende Zeiten vergeben können.
 - Alle fünf automatisierten Reservierungstests und die TypeScript-Prüfung waren erfolgreich. Im Probelauf ließen sich Buchungen für beide Standorte speichern und wiederfinden. Eine überlappende Buchung wurde abgewiesen.
+
+## 2026-12-04 · F-002 · Spontangäste
+
+- Die Belegungsübersicht zeigt pro Standort die zur angezeigten Berliner Uhrzeit freien und belegten Tische sowie die freien Sitzplätze. Sie lädt nach dem Speichern neu und kann direkt aktualisiert werden.
+- Ein Walk-in beginnt beim Speichern zur aktuellen Berliner Ortszeit und kann ohne Gastnamen erfasst werden. Das Team trägt das geplante Ende ein, damit der Doppelbuchungsschutz auch spätere Reservierungen berücksichtigt.
+- Das Team hat die mobile Ansicht manuell im Browser geprüft und bestätigt, dass alle Funktionen von F-002 funktionieren. Alle elf automatisierten Tests und die TypeScript-Prüfung waren erfolgreich.
