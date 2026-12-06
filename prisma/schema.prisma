@@ -36,9 +36,18 @@ model Reservation {
   partySize  Int
   source     ReservationSource
   guestName  String?
+  status     ReservationStatus @default(EXPECTED)
+  releasedAt String?
   tables     ReservationTable[]
 
   @@index([day, locationId, start])
+}
+
+enum ReservationStatus {
+  EXPECTED
+  ARRIVED
+  NO_SHOW
+  HISTORICAL
 }
 
 enum ReservationSource {

@@ -1,8 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import type { BookingWindow } from "../lib/reservation-fields";
-import { availableTables, createReservation, createWalkIn, type BookingState } from "../lib/reservations";
+import { berlinBookingTime, isBookingDay, type BookingWindow } from "../lib/reservation-fields";
+import { availableTables, confirmArrival, createReservation, createWalkIn, type BookingState } from "../lib/reservations";
+
+export async function markArrived(form: FormData) {
+  const requestedDay = String(form.get("day") ?? "");
+  const day = isBookingDay(requestedDay) ? requestedDay : berlinBookingTime().day;
+  const confirmed = await confirmArrival(Number(form.get("id")));
+  redirect(`/?day=${day}&arrival=${confirmed ? "confirmed" : "closed"}#overview-title`);
+}
 
 export async function loadAvailableTables(window: BookingWindow) {
   return availableTables(window);

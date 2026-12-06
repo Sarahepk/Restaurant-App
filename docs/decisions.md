@@ -14,3 +14,11 @@
 - Die Belegungsübersicht zeigt pro Standort die zur angezeigten Berliner Uhrzeit freien und belegten Tische sowie die freien Sitzplätze. Sie lädt nach dem Speichern neu und kann direkt aktualisiert werden.
 - Ein Walk-in beginnt beim Speichern zur aktuellen Berliner Ortszeit und kann ohne Gastnamen erfasst werden. Das Team trägt das geplante Ende ein, damit der Doppelbuchungsschutz auch spätere Reservierungen berücksichtigt.
 - Das Team hat die mobile Ansicht manuell im Browser geprüft und bestätigt, dass alle Funktionen von F-002 funktionieren. Alle elf automatisierten Tests und die TypeScript-Prüfung waren erfolgreich.
+
+## 2026-12-06 · F-003 · Ankunft und automatische Tischfreigabe
+
+- Das Team kann die Ankunft ab der gebuchten Uhrzeit und bis zum Ablauf der Zwei-Stunden-Frist bestätigen. Walk-ins gelten beim Erfassen als angekommen.
+- Nach zwei tatsächlich verstrichenen Stunden ohne bestätigte Ankunft erscheint „Nicht erschienen“, und die App gibt noch blockierte Tische frei (BR-04). Eine frühere gebuchte Endzeit gibt die Tische bereits zu diesem Zeitpunkt frei, damit Anschlussbuchungen wie geplant beginnen können.
+- Bereits beendete Telefon- und Google-Reservierungen wurden mit dem Status „Beendet · Ankunft unbekannt“ übernommen, weil damals keine Ankunft erfasst werden konnte. Ihre Tischzuweisungen bleiben erhalten.
+- Die sichtbare Belegungsübersicht aktualisiert sich alle 15 Sekunden, damit das Team freie Plätze ohne manuelles Neuladen erkennt. Die manuelle Browserprüfung bestätigte sowohl die automatische Freigabe als auch diese Aktualisierung.
+- Alle 16 automatisierten Tests waren erfolgreich, darunter vier zu BR-04 sowie die bisherigen Prüfungen für F-001 und F-002.

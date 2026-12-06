@@ -1,16 +1,28 @@
 import { Armchair, CalendarDays, CheckCircle2, Clock3, MapPin, Utensils, Users } from "lucide-react";
 import { db } from "../lib/db";
 import { berlinBookingTime, isBookingDay, sourceLabels } from "../lib/reservation-fields";
+import { blocksAfter, canConfirmArrival, releaseNoShows } from "../lib/reservations";
+import { markArrived } from "./actions";
+import { RefreshOverview } from "./refresh-overview";
 import { ReservationForm } from "./reservation-form";
 
 export const dynamic = "force-dynamic";
 
-type Query = { day?: string; saved?: string; walkIn?: string };
+type Query = { day?: string; saved?: string; walkIn?: string; arrival?: string };
+
+const statusLabels = {
+  EXPECTED: "Erwartet",
+  ARRIVED: "Angekommen",
+  NO_SHOW: "Nicht erschienen",
+  HISTORICAL: "Beendet · Ankunft unbekannt",
+};
 
 export default async function Home({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
-  const now = berlinBookingTime();
+  const instant = new Date();
+  const now = berlinBookingTime(instant);
   const day = typeof query.day === "string" && isBookingDay(query.day) ? query.day : now.day;
+  await releaseNoShows(instant);
   const [locations, reservations] = await Promise.all([
     db.location.findMany({
       orderBy: { name: "asc" },
@@ -21,7 +33,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
           select: {
             id: true, number: true, capacity: true,
             reservations: {
-              where: { reservation: { day: now.day, start: { lte: now.start }, end: { gt: now.start } } },
+              where: { reservation: { day: now.day, start: { lte: now.start }, ...blocksAfter(now.start) } },
               select: { reservationId: true },
               take: 1,
             },
@@ -48,6 +60,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
         </div>
       </header>
       <main className="shell workspace">
+        <RefreshOverview />
         <h1>Reservierungen</h1>
         {saved && <p className="success" role="status">
           <CheckCircle2 size={19} aria-hidden="true" /> {saved.source === "WALK_IN" ? "Der Walk-in wurde gespeichert." : "Die Reservierung wurde gespeichert."}
@@ -102,6 +115,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
                 <button className="secondary" type="submit">Anzeigen</button>
               </form>
             </div>
+            {query.arrival === "confirmed" && <p className="success" role="status">Die Ankunft wurde bestätigt.</p>}
+            {query.arrival === "closed" && <p className="empty" role="status">Die Ankunft kann für diese Reservierung gerade nicht bestätigt werden.</p>}
             {locations.map((location) => {
               const bookings = reservations.filter((reservation) => reservation.locationId === location.id);
               return (
@@ -122,6 +137,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
                             <Users size={16} aria-hidden="true" /> {booking.partySize}
                           </span>
                           <span className="source" data-source={booking.source}>{sourceLabels[booking.source]}</span>
+                          <div className="booking-status">
+                            <span className="source" data-status={booking.status}>
+                              {booking.status === "EXPECTED" && (booking.day < now.day ||
+                                (booking.day === now.day && booking.end <= now.start))
+                                ? "Buchungszeit beendet" : statusLabels[booking.status]}
+                            </span>
+                            {canConfirmArrival(booking, instant) && (
+                              <form action={markArrived}>
+                                <input name="id" type="hidden" value={booking.id} />
+                                <input name="day" type="hidden" value={day} />
+                                <button className="secondary" type="submit">Ankunft bestätigen</button>
+                              </form>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>}

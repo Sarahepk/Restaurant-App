@@ -6,7 +6,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
+import { createElement } from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
@@ -23,7 +26,7 @@ after(async () => {
 process.env.DATABASE_URL = "file:" + join(directory, "test.db");
 execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"]);
 ({ db } = await import("../lib/db.ts"));
-const { availableTables, createReservation, createWalkIn } = await import("../lib/reservations.ts");
+const { availableTables, confirmArrival, createReservation, createWalkIn, releaseNoShows } = await import("../lib/reservations.ts");
 
 function booking(changes = {}, tables = [1]) {
   const form = new FormData();
@@ -139,6 +142,13 @@ const jsxLoader = registerHooks({
 const { default: Home } = await import("../app/page.tsx");
 jsxLoader.deregister();
 
+function renderPage(page) {
+  return renderToStaticMarkup(createElement(AppRouterContext.Provider, {
+    value: { refresh() {} },
+  }, page));
+}
+
+
 test("F-02: Ein abgelehnter Walk-in belegt keinen weiteren Tisch", async () => {
   const day = "2026-12-17";
   const now = new Date(day + "T18:00:00Z");
@@ -161,7 +171,7 @@ test("F-03 bis F-05: Tagesansicht zeigt Walk-in, Standortbelegung und alle Herku
   }, [6]))).id);
 
   const searchParams = Promise.resolve({ day, walkIn: "kreuzberg" });
-  const before = renderToStaticMarkup(await Home({ searchParams }));
+  const before = renderPage(await Home({ searchParams }));
   assert.match(before, /18 freie Plätze/);
   assert.match(before, /16 freie Plätze/);
   assert.match(before, /<h2 id="booking-title">Walk-in erfassen<\/h2>/);
@@ -169,7 +179,7 @@ test("F-03 bis F-05: Tagesansicht zeigt Walk-in, Standortbelegung und alle Herku
 
   const saved = await createWalkIn(booking({ partySize: "6", end: "20:00" }, [1, 3]));
   assert.ok(saved.id);
-  const after = renderToStaticMarkup(await Home({ searchParams: Promise.resolve({ day, saved: String(saved.id) }) }));
+  const after = renderPage(await Home({ searchParams: Promise.resolve({ day, saved: String(saved.id) }) }));
 
   assert.match(after, /Der Walk-in wurde gespeichert/);
   const kreuzberg = after.match(/aria-labelledby="kreuzberg-occupancy-title"[\s\S]*?<\/section>/)?.[0];
@@ -188,4 +198,98 @@ test("F-03 bis F-05: Tagesansicht zeigt Walk-in, Standortbelegung und alle Herku
 test("F-03: Standortübersichten sind für schmale Ansichten einspaltig gestaltet", async () => {
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /@media\s*\(max-width:\s*600px\)\s*\{\s*\.occupancy-locations\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+});
+
+test("BR-04: gibt mehrere Tische genau nach zwei Stunden frei und erlaubt eine Anschlussbuchung", async (t) => {
+  const day = "2026-12-19";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(day + "T18:59:59Z") });
+  const result = await createReservation(booking({ day, end: "22:00", partySize: "6" }, [1, 3]));
+  assert.ok(result.id);
+  const searchParams = Promise.resolve({ day });
+  const before = renderPage(await Home({ searchParams }));
+  assert.match(before, /12 freie Plätze/);
+  assert.match(before, /Ankunft bestätigen/);
+
+  t.mock.timers.tick(1000);
+  const after = renderPage(await Home({ searchParams }));
+  assert.match(after, /18 freie Plätze/);
+  assert.match(after, /Nicht erschienen/);
+  assert.doesNotMatch(after, /Ankunft bestätigen/);
+  assert.equal(await confirmArrival(result.id), false);
+  assert.ok((await createReservation(booking({ day, start: "19:59", end: "21:00" }))).errors.tables);
+  assert.ok((await createReservation(booking({ day, start: "20:00", end: "21:00", partySize: "6" }, [1, 3]))).id);
+});
+
+test("BR-04: bestätigte Ankunft belegt den Tisch bis zur gebuchten Endzeit", async (t) => {
+  const day = "2026-12-20";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(day + "T17:10:00Z") });
+  const result = await createReservation(booking({ day, end: "22:00" }));
+  assert.equal(await confirmArrival(result.id), true);
+  assert.equal(await confirmArrival(result.id), true);
+
+  t.mock.timers.setTime(Date.parse(day + "T19:00:00Z"));
+  const html = renderPage(await Home({ searchParams: Promise.resolve({ day }) }));
+  assert.match(html, /Angekommen/);
+  assert.match(html, /16 freie Plätze/);
+  assert.ok((await createReservation(booking({ day, start: "20:00", end: "21:00" }))).errors.tables);
+});
+
+test("BR-04: eine kürzere Buchung endet zur eingetragenen Zeit und wird erst nach zwei Stunden zum No-show", async (t) => {
+  const day = "2026-12-21";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(day + "T18:00:00Z") });
+  const result = await createReservation(booking({ day, end: "19:00" }));
+  const searchParams = Promise.resolve({ day });
+  const html = renderPage(await Home({ searchParams }));
+  assert.match(html, /18 freie Plätze/);
+  assert.match(html, /Buchungszeit beendet/);
+  assert.doesNotMatch(html, /Nicht erschienen/);
+  assert.ok((await createReservation(booking({ day, start: "19:00", end: "20:00" }))).id);
+  const lateArrival = await createReservation(booking({ day, end: "19:00" }, [2]));
+  assert.equal(await confirmArrival(lateArrival.id), true);
+
+  t.mock.timers.setTime(Date.parse(day + "T19:00:00Z"));
+  await releaseNoShows();
+  const saved = await db.reservation.findUniqueOrThrow({ where: { id: result.id } });
+  assert.equal(saved.status, "NO_SHOW");
+  assert.equal(saved.releasedAt, null);
+  assert.equal((await db.reservation.findUniqueOrThrow({ where: { id: lateArrival.id } })).status, "ARRIVED");
+});
+
+test("BR-04: beim Wechsel zur Sommerzeit gibt der Buchungsversuch den Tisch nach zwei tatsächlichen Stunden frei", async (t) => {
+  const day = "2027-03-28";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(day + "T02:29:59Z") });
+  const original = await createReservation(booking({ day, start: "01:30", end: "06:00", source: "GOOGLE" }));
+  assert.ok(original.id);
+
+  const nextBooking = booking({ day, start: "04:30", end: "05:30" });
+  assert.match((await createReservation(nextBooking)).errors.tables, /belegt/);
+
+  t.mock.timers.tick(1000);
+  assert.ok((await createReservation(nextBooking)).id);
+  const expired = await db.reservation.findUniqueOrThrow({ where: { id: original.id } });
+  assert.equal(expired.status, "NO_SHOW");
+  assert.equal(expired.releasedAt, "04:30");
+});
+
+test("Migration bewahrt beendete Altbuchungen, Walk-ins und Tischzuweisungen", async () => {
+  const database = new DatabaseSync(":memory:");
+  try {
+    const migrations = new URL("../prisma/migrations/", import.meta.url);
+    database.exec(await readFile(new URL("20261127152722_reservations/migration.sql", migrations), "utf8"));
+    database.exec(await readFile(new URL("20261204120000_walk_in/migration.sql", migrations), "utf8"));
+    database.exec(`
+      INSERT INTO "Reservation" ("locationId", "day", "start", "end", "partySize", "source") VALUES
+      ('kreuzberg', '2000-01-01', '18:00', '22:00', 2, 'PHONE'),
+      ('kreuzberg', '2000-01-01', '18:00', '22:00', 2, 'WALK_IN'),
+      ('kreuzberg', '2099-01-01', '18:00', '22:00', 2, 'GOOGLE');
+      INSERT INTO "ReservationTable" VALUES (1, 1), (2, 2), (3, 1);
+    `);
+    database.exec(await readFile(new URL("20261206094727_reservation_arrival/migration.sql", migrations), "utf8"));
+    assert.deepEqual(database.prepare('SELECT status FROM "Reservation" ORDER BY id').all().map(row => row.status),
+      ["HISTORICAL", "ARRIVED", "EXPECTED"]);
+    assert.equal(database.prepare('SELECT count(*) AS total FROM "ReservationTable"').get().total, 3);
+    assert.throws(() => database.exec('INSERT INTO "ReservationTable" VALUES (1, 2)'), /reservation_table_overlap/);
+  } finally {
+    database.close();
+  }
 });

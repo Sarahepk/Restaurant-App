@@ -124,3 +124,7 @@ input:not([type="checkbox"]), select {
 @media (max-width: 600px) {
   .occupancy-locations { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+
+.booking-status { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
+.source[data-status="EXPECTED"], .source[data-status="HISTORICAL"] { background: #edeae0; color: var(--muted); }
+.source[data-status="NO_SHOW"] { background: #f0e2d9; color: #774331; }

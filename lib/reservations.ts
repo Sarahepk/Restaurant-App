@@ -4,19 +4,87 @@ import { type BookingWindow, type FieldErrors, berlinBookingTime, windowErrors }
 
 export type BookingState = { errors?: FieldErrors; message?: string };
 
-export async function availableTables(window: BookingWindow) {
+export async function availableTables(window: BookingWindow, now = new Date()) {
   if (Object.keys(windowErrors(window)).length) return [];
+  await releaseNoShows(now);
 
   return db.diningTable.findMany({
     where: {
       locationId: window.locationId,
       reservations: {
-        none: { reservation: { day: window.day, start: { lt: window.end }, end: { gt: window.start } } },
+        none: { reservation: { day: window.day, start: { lt: window.end }, ...blocksAfter(window.start) } },
       },
     },
     orderBy: { number: "asc" },
     select: { id: true, number: true, capacity: true },
   });
+}
+
+export function blocksAfter(time: string): Prisma.ReservationWhereInput {
+  return {
+    OR: [
+      { releasedAt: null, end: { gt: time } },
+      { releasedAt: { gt: time } },
+    ],
+  };
+}
+
+const noShowWaitMs = 2 * 60 * 60 * 1000;
+
+function bookedStartTime({ day, start }: Pick<BookingWindow, "day" | "start">) {
+  const wallTime = Date.parse(`${day}T${start}:00Z`);
+  const berlinOffset = (instant: number) => {
+    const local = berlinBookingTime(new Date(instant));
+    return Date.parse(`${local.day}T${local.start}:00Z`) - instant;
+  };
+  // Use the first occurrence of a repeated hour and move skipped times forward.
+  const earlierOffset = berlinOffset(wallTime - 86_400_000);
+  const laterOffset = berlinOffset(wallTime + 86_400_000);
+  const candidates = [wallTime - earlierOffset, wallTime - laterOffset].sort((a, b) => a - b);
+  return candidates.find((instant) => instant + berlinOffset(instant) === wallTime)
+    ?? wallTime - earlierOffset;
+}
+
+export async function releaseNoShows(now = new Date()) {
+  const today = berlinBookingTime(now).day;
+  const expected = await db.reservation.findMany({
+    where: { status: "EXPECTED", source: { not: "WALK_IN" }, day: { lte: today } },
+    select: { id: true, day: true, start: true, end: true },
+  });
+  for (const booking of expected) {
+    const deadline = new Date(bookedStartTime(booking) + noShowWaitMs);
+    if (deadline > now) continue;
+
+    const cutoff = berlinBookingTime(deadline);
+    const releasedAt = cutoff.day === booking.day && cutoff.start < booking.end ? cutoff.start : null;
+    await db.reservation.updateMany({
+      where: { id: booking.id, status: "EXPECTED" },
+      data: { status: "NO_SHOW", releasedAt },
+    });
+  }
+}
+
+export function canConfirmArrival(
+  booking: Pick<BookingWindow, "day" | "start"> & { status: string },
+  now: Date,
+) {
+  if (booking.status !== "EXPECTED") return false;
+  const elapsed = now.getTime() - bookedStartTime(booking);
+  return elapsed >= 0 && elapsed < noShowWaitMs;
+}
+
+export async function confirmArrival(id: number, now = new Date()) {
+  if (!Number.isSafeInteger(id) || id < 1) return false;
+  const booking = await db.reservation.findUnique({ where: { id } });
+  if (!booking) return false;
+  if (booking.status === "ARRIVED") return true;
+  if (!canConfirmArrival(booking, now)) return false;
+
+  const result = await db.reservation.updateMany({
+    where: { id, status: "EXPECTED" },
+    data: { status: "ARRIVED" },
+  });
+  return result.count > 0;
 }
 
 const conflict = { errors: { tables: "Mindestens ein Tisch ist inzwischen belegt. Wähle freie Tische aus." } };
@@ -26,11 +94,12 @@ export async function createReservation(form: FormData): Promise<BookingState & 
 }
 
 export async function createWalkIn(form: FormData, now = new Date()) {
-  return saveBooking(form, berlinBookingTime(now));
+  return saveBooking(form, now, berlinBookingTime(now));
 }
 
 async function saveBooking(
   form: FormData,
+  now = new Date(),
   arrival?: Pick<BookingWindow, "day" | "start">,
 ): Promise<BookingState & { day?: string; id?: number }> {
   const read = (name: string) => String(form.get(name) ?? "").trim();
@@ -63,7 +132,7 @@ async function saveBooking(
   }
 
   async function hasConflict() {
-    const freeIds = new Set((await availableTables(window)).map((table) => table.id));
+    const freeIds = new Set((await availableTables(window, now)).map((table) => table.id));
     return tableIds.some((id) => !freeIds.has(id));
   }
 
@@ -74,6 +143,7 @@ async function saveBooking(
       select: { id: true },
       data: {
         ...window, partySize, source, guestName: guestName || null,
+        status: arrival ? "ARRIVED" : "EXPECTED",
         tables: { create: tableIds.map((tableId) => ({ tableId })) },
       },
     });
