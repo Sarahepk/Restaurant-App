@@ -13,6 +13,7 @@ model Location {
   name         String
   tables       DiningTable[]
   reservations Reservation[]
+  offerings    Offering[]
 }
 
 model DiningTable {
@@ -64,4 +65,22 @@ model ReservationTable {
 
   @@id([reservationId, tableId])
   @@index([tableId])
+}
+
+model Dish {
+  id         Int        @id @default(autoincrement())
+  name       String
+  category   String
+  priceCents Int
+  offerings  Offering[]
+}
+
+model Offering {
+  dishId     Int
+  locationId String
+  priceCents Int?
+  dish       Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  location   Location @relation(fields: [locationId], references: [id])
+
+  @@id([dishId, locationId])
 }

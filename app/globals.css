@@ -128,3 +128,9 @@ input:not([type="checkbox"]), select {
 .booking-status { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
 .source[data-status="EXPECTED"], .source[data-status="HISTORICAL"] { background: #edeae0; color: var(--muted); }
 .source[data-status="NO_SHOW"] { background: #f0e2d9; color: #774331; }
+
+.nav-item:not([aria-current]) { background: transparent; color: var(--muted); }
+.nav-item:hover { background: var(--accent-soft); }
+@media (max-width: 550px) {
+  .topbar-inner { flex-wrap: wrap; gap: .4rem; padding-block: .6rem; }
+}

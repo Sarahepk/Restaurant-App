@@ -1,4 +1,5 @@
-import { Armchair, CalendarDays, CheckCircle2, Clock3, MapPin, Utensils, Users } from "lucide-react";
+import { Navigation } from "./navigation";
+import { Armchair, CalendarDays, CheckCircle2, Clock3, MapPin, Users } from "lucide-react";
 import { db } from "../lib/db";
 import { berlinBookingTime, isBookingDay, sourceLabels } from "../lib/reservation-fields";
 import { blocksAfter, canConfirmArrival, releaseNoShows } from "../lib/reservations";
@@ -53,12 +54,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
 
   return (
     <>
-      <header className="topbar">
-        <div className="shell topbar-inner">
-          <a className="brand" href="/"><Utensils size={19} aria-hidden="true" /> Bella Vista</a>
-          <span className="nav-item" aria-current="page">Reservierungen</span>
-        </div>
-      </header>
+      <Navigation />
       <main className="shell workspace">
         <RefreshOverview />
         <h1>Reservierungen</h1>

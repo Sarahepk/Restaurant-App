@@ -22,3 +22,11 @@
 - Bereits beendete Telefon- und Google-Reservierungen wurden mit dem Status „Beendet · Ankunft unbekannt“ übernommen, weil damals keine Ankunft erfasst werden konnte. Ihre Tischzuweisungen bleiben erhalten.
 - Die sichtbare Belegungsübersicht aktualisiert sich alle 15 Sekunden, damit das Team freie Plätze ohne manuelles Neuladen erkennt. Die manuelle Browserprüfung bestätigte sowohl die automatische Freigabe als auch diese Aktualisierung.
 - Alle 16 automatisierten Tests waren erfolgreich, darunter vier zu BR-04 sowie die bisherigen Prüfungen für F-001 und F-002.
+
+## 2026-12-14 · F-004 · Speisekarte je Standort
+
+- Das Team pflegt jedes Gericht einmal und legt für Kreuzberg und Spandau getrennt fest, ob es auf der Karte erscheint. Ein Standortpreis überschreibt den Standardpreis nur am jeweiligen Standort. Wird der Standortpreis entfernt, gilt wieder der aktuelle Standardpreis (BR-03).
+- Da Spandau baulich keine Grillgerichte anbieten kann, sperrt die App diesen Standort für die Kategorie „Grillgerichte“. Sie prüft die Einschränkung bei der Auswahl, beim Speichern und beim Anzeigen der Karte.
+- Die manuelle Browserprüfung bestätigte das Anlegen und Bearbeiten von Gerichten, die standortabhängigen Preise, den Rückfall auf den Standardpreis und den Ausschluss von Grillgerichten in Spandau.
+- Alle 22 automatisierten Tests bestanden, darunter sechs zur Speisekarte und 16 zu F-001 bis F-003. Auch die TypeScript-Prüfung war erfolgreich.
+- Für den Produktionsbuild verwendet `npm run build` jetzt Webpack (`next build --webpack`). Turbopack konnte in der Prüfumgebung bei der CSS-Verarbeitung keinen lokalen Port öffnen. Mit Webpack lief der Build erfolgreich durch. Die Portbeschränkung besteht weiterhin. Der Entwicklungsserver (`npm run dev`) verwendet unverändert Turbopack.
