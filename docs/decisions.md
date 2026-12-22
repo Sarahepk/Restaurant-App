@@ -30,3 +30,16 @@
 - Die manuelle Browserprüfung bestätigte das Anlegen und Bearbeiten von Gerichten, die standortabhängigen Preise, den Rückfall auf den Standardpreis und den Ausschluss von Grillgerichten in Spandau.
 - Alle 22 automatisierten Tests bestanden, darunter sechs zur Speisekarte und 16 zu F-001 bis F-003. Auch die TypeScript-Prüfung war erfolgreich.
 - Für den Produktionsbuild verwendet `npm run build` jetzt Webpack (`next build --webpack`). Turbopack konnte in der Prüfumgebung bei der CSS-Verarbeitung keinen lokalen Port öffnen. Mit Webpack lief der Build erfolgreich durch. Die Portbeschränkung besteht weiterhin. Der Entwicklungsserver (`npm run dev`) verwendet unverändert Turbopack.
+
+## 22.12.2026 – F-005 Tischbestellungen und Abrechnung
+
+- Eine Bestellung durchläuft Offen → Serviert → Bezahlt → Fertig. Wie freigegeben bedeutet „Fertig“, dass die bezahlte Bestellung abgeschlossen und archiviert ist. Sie bleibt über den Statusfilter einsehbar. Das Team kann die Zahlung so getrennt vom Abschluss dokumentieren.
+- Beim Speichern prüft die App Tisch, Standort und alle Positionen gemeinsam gegen die aktuelle Standortkarte (BR-03). Bei geänderter Verfügbarkeit oder abweichendem Preis muss die Bedienung die Auswahl neu prüfen. Gespeichert werden der damalige Name, der gültige Einzelpreis in Cent und die Menge. Daraus ergibt sich auch nach Kartenänderungen der ursprüngliche Rechnungsbetrag.
+- Bar- und Kartenzahlungen werden einmalig für die gesamte Bestellung erfasst. Mehrere Bestellungen pro Tisch bleiben getrennt. Service A und Service B sind fiktive Bedienungen.
+
+### Prüfergebnisse zu F-005
+
+- Alle 23 automatisierten Tests bestanden, einschließlich der 22 bisherigen Tests für F-001 bis F-004. Der neue Test prüfte unter anderem ungültige Statuswechsel und doppelte Zahlungen.
+- Die Tests bestätigten die Einhaltung von BR-03. Der Server lehnte Bestellungen mit nicht verfügbaren Gerichten oder falschen Preisen vollständig ab. Für die Abrechnung galt der Standortpreis zum Bestellzeitpunkt, ohne Preisüberschreibung der Standardpreis. Spätere Änderungen an der Speisekarte ließen den Rechnungsbetrag unverändert.
+- Die manuelle Browserprüfung von F-005 war erfolgreich. Auch der automatisierte Browserdurchlauf bestätigte den gesamten Ablauf von der Aufnahme bis zur Archivierung auf dem Desktop (1.280 Pixel Breite, Kartenzahlung) und mobil (375 Pixel Breite, Barzahlung). In beiden Fällen zeigte das Archiv für zwei Gerichte zu je 13,50 € den korrekten Gesamtbetrag von 27,00 € und die gewählte Zahlungsart.
+- Der Produktionsbuild mit `npm run build` war erfolgreich.

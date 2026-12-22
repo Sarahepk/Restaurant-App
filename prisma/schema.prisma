@@ -1,6 +1,6 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
   importFileExtension = "ts"
 }
 
@@ -23,6 +23,7 @@ model DiningTable {
   number       String
   capacity     Int
   reservations ReservationTable[]
+  orders       Ticket[]
 
   @@unique([locationId, number])
 }
@@ -37,7 +38,7 @@ model Reservation {
   partySize  Int
   source     ReservationSource
   guestName  String?
-  status     ReservationStatus @default(EXPECTED)
+  status     ReservationStatus  @default(EXPECTED)
   releasedAt String?
   tables     ReservationTable[]
 
@@ -68,11 +69,12 @@ model ReservationTable {
 }
 
 model Dish {
-  id         Int        @id @default(autoincrement())
+  id         Int          @id @default(autoincrement())
   name       String
   category   String
   priceCents Int
   offerings  Offering[]
+  items      TicketItem[]
 }
 
 model Offering {
@@ -83,4 +85,46 @@ model Offering {
   location   Location @relation(fields: [locationId], references: [id])
 
   @@id([dishId, locationId])
+}
+
+model Employee {
+  id     Int      @id @default(autoincrement())
+  name   String
+  orders Ticket[]
+}
+
+enum TicketStatus {
+  OPEN
+  SERVED
+  PAID
+  FINISHED
+}
+
+enum Payment {
+  CASH
+  CARD
+}
+
+model Ticket {
+  id         Int          @id @default(autoincrement())
+  tableId    Int
+  table      DiningTable  @relation(fields: [tableId], references: [id])
+  employeeId Int
+  employee   Employee     @relation(fields: [employeeId], references: [id])
+  createdAt  DateTime     @default(now())
+  status     TicketStatus @default(OPEN)
+  payment    Payment?
+  items      TicketItem[]
+}
+
+model TicketItem {
+  ticketId   Int
+  ticket     Ticket @relation(fields: [ticketId], references: [id])
+  dishId     Int
+  dish       Dish   @relation(fields: [dishId], references: [id])
+  name       String
+  quantity   Int
+  priceCents Int
+
+  @@id([ticketId, dishId])
 }

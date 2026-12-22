@@ -102,3 +102,57 @@ test("BR-03: Nach Deaktivierung und erneuter Freigabe gilt ohne neuen Standortpr
   assert.deepEqual(await saveDish(dish.id, form({ name: data.name })), {});
   assert.equal(menuPrice(await load(data.name), "kreuzberg"), 1250);
 });
+
+const { placeOrder, advanceOrder } = await import("../lib/orders.ts");
+
+test("F-005 BR-03: Standort, Preis, Menge und vollständige Verfügbarkeit beim Speichern prüfen", async () => {
+  const table = await db.diningTable.findFirstOrThrow({ where: { locationId: "spandau" } });
+  await saveDish(null, form({ name: "Ravioli", "price-spandau": "15" }));
+  await saveDish(null, form({ name: "Wasser", price: "3" }));
+  const main = await load("Ravioli");
+  const drink = await load("Wasser");
+  const order = new FormData();
+  const set = (key, value) => order.set(key, String(value));
+  set("employee", 1);
+  set("table", table.id);
+  set("site", "kreuzberg");
+  set("qty-" + main.id, 2);
+  set("price-" + main.id, 1250);
+  assert.ok(await placeOrder(order));
+  set("site", "spandau");
+  assert.ok(await placeOrder(order));
+  set("price-" + main.id, 1500);
+  set("qty-" + drink.id, 1.5);
+  set("price-" + drink.id, 300);
+  assert.ok(await placeOrder(order));
+  set("qty-" + drink.id, 1);
+  await saveDish(drink.id, form({ name: "Wasser", price: "3" }, ["kreuzberg"]));
+  assert.ok(await placeOrder(order));
+  assert.equal(await db.ticket.count(), 0);
+  await saveDish(drink.id, form({ name: "Wasser", price: "3" }));
+  assert.equal(await placeOrder(order), "");
+  assert.equal(await placeOrder(order), "");
+  assert.equal(await db.ticket.count(), 2);
+
+  await saveDish(main.id, form({ name: "Ravioli", price: "20" }, []));
+  const change = (action, payment) => {
+    const data = new FormData();
+    data.set("id", "1");
+    data.set("action", action);
+    if (payment) data.set("payment", payment);
+    return advanceOrder(data);
+  };
+  assert.ok(await change("pay", "CARD"));
+  assert.equal(await change("serve"), "");
+  assert.ok(await change("finish"));
+  assert.ok(await change("pay"));
+  assert.ok(await change("pay", "OTHER"));
+  assert.equal(await change("pay", "CARD"), "");
+  assert.ok(await change("pay", "CASH"));
+  assert.equal(await change("finish"), "");
+  assert.ok(await change("serve"));
+  const ticket = await db.ticket.findUniqueOrThrow({ where: { id: 1 }, include: { items: true } });
+  assert.equal(ticket.status, "FINISHED");
+  assert.equal(ticket.payment, "CARD");
+  assert.equal(ticket.items.reduce((sum, i) => sum + i.quantity * i.priceCents, 0), 3300);
+});
