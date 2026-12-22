@@ -43,3 +43,20 @@
 - Die Tests bestätigten die Einhaltung von BR-03. Der Server lehnte Bestellungen mit nicht verfügbaren Gerichten oder falschen Preisen vollständig ab. Für die Abrechnung galt der Standortpreis zum Bestellzeitpunkt, ohne Preisüberschreibung der Standardpreis. Spätere Änderungen an der Speisekarte ließen den Rechnungsbetrag unverändert.
 - Die manuelle Browserprüfung von F-005 war erfolgreich. Auch der automatisierte Browserdurchlauf bestätigte den gesamten Ablauf von der Aufnahme bis zur Archivierung auf dem Desktop (1.280 Pixel Breite, Kartenzahlung) und mobil (375 Pixel Breite, Barzahlung). In beiden Fällen zeigte das Archiv für zwei Gerichte zu je 13,50 € den korrekten Gesamtbetrag von 27,00 € und die gewählte Zahlungsart.
 - Der Produktionsbuild mit `npm run build` war erfolgreich.
+
+## 22.12.2026 – F-006 Stammgäste und Bella-Card
+
+- Für BR-02 gilt als Abend der Kalendertag in Berlin. Die Datenbank erlaubt pro Gast und Tag genau einen Besuchseintrag, unabhängig von Standort und Tisch. Die Historie zeigt den Standort der ersten Gutschrift.
+- Die erste zugeordnete Bestellung oder die manuelle Auswahl des Gasts beim Speichern eines Walk-ins zählt sofort. Beide Wege nutzen dieselbe Tagesgrenze. Ein frei eingegebener Name und anonyme Besuche zählen nicht.
+- Bereits bei der Abrechnung des zehnten Besuchs gelten 15 % Rabatt (BR-01). Die App berechnet den Rabatt auf die gesamte Bestellung und rundet ihn auf volle Cent. Sie speichert den angewendeten Prozentsatz bei der Zahlung, damit frühere Rechnungen unverändert bleiben.
+- Die Bella-Card gilt ab zehn Besuchen dauerhaft für beide Standorte. Der Zähler wird nicht zurückgesetzt.
+- Namensgleiche Gäste bleiben getrennt. Zur eindeutigen Auswahl zeigt die Suche die Gastnummer und, falls vorhanden, die Telefonnummer an. Die App führt keine Einträge automatisch zusammen.
+
+### Prüfergebnisse zu F-006
+
+- Die manuelle Browserprüfung bestätigte, dass die Stammgastverwaltung und die Zuordnung von Walk-ins funktionieren.
+- **BR-01 erfüllt.** Im manuellen Test zählte die App Besuche aus Kreuzberg und Spandau zusammen. Beim zehnten Besuch aktivierte sie automatisch die Bella-Card und gewährte bei der Abrechnung 15 % Rabatt.
+- **BR-02 erfüllt.** Im manuellen Test verhinderte die App eine doppelte Gutschrift für denselben Gast am selben Berliner Kalendertag. Der automatisierte Test bestätigte zusätzlich, dass anonyme Besuche nicht zählen.
+- Alle 27 automatisierten Tests bestanden, darunter die bisherigen 23 Tests zu F-001 bis F-005. Die vier neuen Tests prüfen die Rabattgrenze, bezahlte Rechnungen, den Berliner Tageswechsel, die gemeinsame Tagesgrenze, anonyme Besuche und die Suche.
+- Der Browser-Test mit fiktiven Gästen bestätigte auf dem Desktop (1.280 Pixel, Karte) und mobil (375 Pixel, bar) jeweils 4,05 € Rabatt auf 27,00 € und 22,95 € Endbetrag im Archiv. Mobil blieb es nach einem Walk-in in Spandau und einer Bestellung in Kreuzberg bei zehn Besuchen.
+- TypeScript-Prüfung und Produktionsbuild waren erfolgreich.

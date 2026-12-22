@@ -1,9 +1,12 @@
+import { selectedGuest, recordVisit } from "./guests.ts";
+import { berlinBookingTime } from "./reservation-fields.ts";
+import { rate } from "./loyalty.ts";
 import { db } from "./db.ts";
 import { menuPrice } from "./menu-fields.ts";
 
 const positive = (n: number) => Number.isInteger(n) && n > 0 && n <= 2147483647;
 
-export async function placeOrder(form: FormData) {
+export async function placeOrder(form: FormData, now = new Date()) {
   const locationId = String(form.get("site"));
   const tableId = Number(form.get("table"));
   const employeeId = Number(form.get("employee"));
@@ -38,7 +41,10 @@ export async function placeOrder(form: FormData) {
       if (!Number.isSafeInteger(total)) return "Die Menge ist zu groß.";
       items.push({ dishId: dish.id, name: dish.name, quantity, priceCents });
     }
-    await tx.ticket.create({ data: { tableId, employeeId, items: { create: items } } });
+    const guest = await selectedGuest(tx, form);
+    if (form.get("guestId") && !guest) return "Bitte den Stammgast erneut auswählen.";
+    if (guest) await recordVisit(tx, guest.id, berlinBookingTime(now).day, locationId);
+    await tx.ticket.create({ data: { guestId: guest?.id, createdAt: now, tableId, employeeId, items: { create: items } } });
     return "";
   });
 }
@@ -52,7 +58,14 @@ export async function advanceOrder(form: FormData) {
   const result = action === "serve" && !payment
     ? await db.ticket.updateMany({ where: { id, status: "OPEN" }, data: { status: "SERVED" } })
     : action === "pay" && (payment === "CASH" || payment === "CARD")
-    ? await db.ticket.updateMany({ where: { id, status: "SERVED", payment: null }, data: { status: "PAID", payment } })
+    ? await db.$transaction(async tx => {
+        const ticket = await tx.ticket.findUnique({ where: { id }, select: { guestId: true } });
+        const visits = ticket?.guestId ? await tx.visit.count({ where: { guestId: ticket.guestId } }) : 0;
+        return tx.ticket.updateMany({
+          where: { id, status: "SERVED", payment: null },
+          data: { status: "PAID", payment, discountPercent: rate(visits) },
+        });
+      })
     : action === "finish" && !payment
     ? await db.ticket.updateMany({ where: { id, status: "PAID" }, data: { status: "FINISHED" } })
     : null;

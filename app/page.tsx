@@ -1,3 +1,4 @@
+import { members } from "../lib/guests";
 import { Navigation } from "./navigation";
 import { Armchair, CalendarDays, CheckCircle2, Clock3, MapPin, Users } from "lucide-react";
 import { db } from "../lib/db";
@@ -154,7 +155,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Que
               );
             })}
           </section>
-          <ReservationForm key={JSON.stringify([day, query.saved, walkInLocation?.id])} locations={locations} day={day}
+          <ReservationForm guests={walkInLocation ? await members() : []} key={JSON.stringify([day, query.saved, walkInLocation?.id])} locations={locations} day={day}
             walkIn={walkInLocation && { ...now, locationId: walkInLocation.id }} />
         </div>
       </main>

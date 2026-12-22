@@ -9,6 +9,7 @@ datasource db {
 }
 
 model Location {
+  visits       Visit[]
   id           String        @id
   name         String
   tables       DiningTable[]
@@ -29,18 +30,19 @@ model DiningTable {
 }
 
 model Reservation {
-  id         Int                @id @default(autoincrement())
-  locationId String
-  location   Location           @relation(fields: [locationId], references: [id])
-  day        String
-  start      String
-  end        String
-  partySize  Int
-  source     ReservationSource
-  guestName  String?
-  status     ReservationStatus  @default(EXPECTED)
-  releasedAt String?
-  tables     ReservationTable[]
+  walkInGuest WalkInGuest?
+  id          Int                @id @default(autoincrement())
+  locationId  String
+  location    Location           @relation(fields: [locationId], references: [id])
+  day         String
+  start       String
+  end         String
+  partySize   Int
+  source      ReservationSource
+  guestName   String?
+  status      ReservationStatus  @default(EXPECTED)
+  releasedAt  String?
+  tables      ReservationTable[]
 
   @@index([day, locationId, start])
 }
@@ -106,15 +108,18 @@ enum Payment {
 }
 
 model Ticket {
-  id         Int          @id @default(autoincrement())
-  tableId    Int
-  table      DiningTable  @relation(fields: [tableId], references: [id])
-  employeeId Int
-  employee   Employee     @relation(fields: [employeeId], references: [id])
-  createdAt  DateTime     @default(now())
-  status     TicketStatus @default(OPEN)
-  payment    Payment?
-  items      TicketItem[]
+  guestId         Int?
+  guest           Guest?       @relation(fields: [guestId], references: [id])
+  discountPercent Int          @default(0)
+  id              Int          @id @default(autoincrement())
+  tableId         Int
+  table           DiningTable  @relation(fields: [tableId], references: [id])
+  employeeId      Int
+  employee        Employee     @relation(fields: [employeeId], references: [id])
+  createdAt       DateTime     @default(now())
+  status          TicketStatus @default(OPEN)
+  payment         Payment?
+  items           TicketItem[]
 }
 
 model TicketItem {
@@ -127,4 +132,30 @@ model TicketItem {
   priceCents Int
 
   @@id([ticketId, dishId])
+}
+
+model Guest {
+  id      Int           @id @default(autoincrement())
+  name    String
+  phone   String?
+  visits  Visit[]
+  orders  Ticket[]
+  walkIns WalkInGuest[]
+}
+
+model WalkInGuest {
+  reservationId Int         @id
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  guestId       Int
+  guest         Guest       @relation(fields: [guestId], references: [id])
+}
+
+model Visit {
+  guestId    Int
+  guest      Guest    @relation(fields: [guestId], references: [id])
+  day        String
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id])
+
+  @@id([guestId, day])
 }

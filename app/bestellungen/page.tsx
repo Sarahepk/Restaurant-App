@@ -1,3 +1,4 @@
+import { members, memberFields } from "../../lib/guests";
 import { db } from "../../lib/db";
 import { Navigation } from "../navigation";
 import { Orders } from "./orders";
@@ -5,14 +6,15 @@ import { Orders } from "./orders";
 export const dynamic = "force-dynamic";
 
 export default async function OrderPage() {
-  const [sites, employees, dishes, tickets] = await Promise.all([
+  const [sites, employees, dishes, tickets, guests] = await Promise.all([
     db.location.findMany({ include: { tables: { orderBy: { id: "asc" } } }, orderBy: { name: "asc" } }),
     db.employee.findMany(),
     db.dish.findMany({ include: { offerings: true }, orderBy: { name: "asc" } }),
     db.ticket.findMany({
-      include: { items: true, table: true, employee: true },
+      include: { guest: { select: memberFields }, items: true, table: true, employee: true },
       orderBy: { id: "desc" },
     }),
+    members(),
   ]);
-  return <><Navigation orders /><Orders {...{ sites, employees, dishes, tickets }} /></>;
+  return <><Navigation orders /><Orders {...{ sites, employees, dishes, tickets, guests }} /></>;
 }

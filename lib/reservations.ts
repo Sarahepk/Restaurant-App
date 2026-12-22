@@ -1,3 +1,4 @@
+import { selectedGuest, recordVisit } from "./guests.ts";
 import { Prisma } from "../generated/prisma/client.ts";
 import { db } from "./db.ts";
 import { type BookingWindow, type FieldErrors, berlinBookingTime, windowErrors } from "./reservation-fields.ts";
@@ -139,15 +140,21 @@ async function saveBooking(
   if (await hasConflict()) return conflict;
 
   try {
-    const reservation = await db.reservation.create({
-      select: { id: true },
-      data: {
-        ...window, partySize, source, guestName: guestName || null,
-        status: arrival ? "ARRIVED" : "EXPECTED",
-        tables: { create: tableIds.map((tableId) => ({ tableId })) },
-      },
+    return await db.$transaction(async tx => {
+      const guest = arrival ? await selectedGuest(tx, form) : null;
+      if (arrival && form.get("guestId") && !guest) return { message: "Bitte den Stammgast erneut auswählen." };
+      if (guest) await recordVisit(tx, guest.id, window.day, window.locationId);
+      const reservation = await tx.reservation.create({
+        select: { id: true },
+        data: {
+          ...window, partySize, source, guestName: guest?.name ?? (guestName || null),
+          walkInGuest: guest ? { create: { guestId: guest.id } } : undefined,
+          status: arrival ? "ARRIVED" : "EXPECTED",
+          tables: { create: tableIds.map((tableId) => ({ tableId })) },
+        },
+      });
+      return { day: window.day, id: reservation.id };
     });
-    return { day: window.day, id: reservation.id };
   } catch (error) {
     // The SQLite adapter reports a trigger abort as a constraint violation.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003" && await hasConflict()) {

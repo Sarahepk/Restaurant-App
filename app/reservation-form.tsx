@@ -3,18 +3,21 @@
 import { CalendarPlus, Check, Armchair } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
 import { reservationSources, windowErrors, type BookingWindow, type FieldErrors } from "../lib/reservation-fields";
+import { GuestPicker } from "./guest-picker";
+import type { Member } from "../lib/loyalty";
 import { loadAvailableTables, saveReservation, saveWalkIn } from "./actions";
 
 type Location = { id: string; name: string };
 type Table = { id: number; number: string; capacity: number };
 
-type FormProps = { locations: Location[]; day: string; walkIn?: Omit<BookingWindow, "end"> };
+type FormProps = { guests: Member[]; locations: Location[]; day: string; walkIn?: Omit<BookingWindow, "end"> };
 
-export function ReservationForm({ locations, day, walkIn }: FormProps) {
+export function ReservationForm({ locations, day, walkIn, guests }: FormProps) {
   const [state, submit, pending] = useActionState(walkIn ? saveWalkIn : saveReservation, {});
   const [window, setWindow] = useState<BookingWindow>({ locationId: locations[0]?.id ?? "", day, start: "", ...walkIn, end: "" });
   const [partySize, setPartySize] = useState("2");
   const [source, setSource] = useState("PHONE");
+  const [member, selectMember] = useState<Member | null>(null);
   const [guestName, setGuestName] = useState("");
   const [tables, setTables] = useState<Table[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
@@ -120,12 +123,13 @@ export function ReservationForm({ locations, day, walkIn }: FormProps) {
             {fieldError("source")}
           </div>}
         </div>
-        <div className="field">
+        {walkIn && <GuestPicker guests={guests} selected={member} onSelect={selectMember} />}
+        {!member && <div className="field">
           <label htmlFor="guestName">Gastname <span className="muted">(optional)</span></label>
           <input id="guestName" name="guestName" type="text" maxLength={120} value={guestName}
             onChange={(event) => setGuestName(event.target.value)} {...accessibility("guestName")} />
           {fieldError("guestName")}
-        </div>
+        </div>}
         <fieldset className="table-picker" aria-describedby={state.errors?.tables ? "tables-error" : undefined}>
           <legend>Freie Tische *</legend>
           {!complete ? <p className="picker-note">

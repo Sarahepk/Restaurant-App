@@ -3,16 +3,20 @@
 import { useActionState, useState } from "react";
 import type { Location, Employee, DiningTable, Ticket, TicketItem } from "../../generated/prisma/client";
 import { menuPrice, type MenuDish } from "../../lib/menu-fields";
+import { GuestPicker } from "../guest-picker";
+import { billAmounts, rate, type Member } from "../../lib/loyalty";
 import { submitOrder } from "./actions";
 
 type Site = Location & { tables: DiningTable[] };
-type Receipt = Ticket & { table: DiningTable; items: TicketItem[]; employee: Employee };
+type Receipt = Ticket & { guest: Member | null; table: DiningTable; items: TicketItem[]; employee: Employee };
 const labels = { OPEN: "Offen", SERVED: "Serviert", PAID: "Bezahlt", FINISHED: "Fertig · Archiv" };
 const euro = (cents: number) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 
 function Bill({ ticket, location }: { ticket: Receipt; location: string }) {
   const [error, action, pending] = useActionState(submitOrder, "");
   const { status, items, payment } = ticket;
+  const percent = payment ? ticket.discountPercent : rate(ticket.guest?._count.visits ?? 0);
+  const { subtotal, discount, total } = billAmounts(items, percent);
   return <article className="location grid gap-3">
     <div className="overview-header">
       <h3>{location} · Tisch {ticket.table.number}</h3>
@@ -21,11 +25,16 @@ function Bill({ ticket, location }: { ticket: Receipt; location: string }) {
     <p className="muted">#{ticket.id} · {ticket.employee.name} · {ticket.createdAt.toLocaleString("de-DE", {
       timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short",
     })}</p>
+    {ticket.guest && <p className="wrap-anywhere">{ticket.guest.name} · #{ticket.guest.id}</p>}
     {items.map(i => <div className="flex justify-between gap-3 text-sm" key={i.dishId}>
       <span className="wrap-anywhere">{i.quantity} × {i.name} à {euro(i.priceCents)}</span>
       <span>{euro(i.quantity * i.priceCents)}</span>
     </div>)}
-    <strong className="text-right">{payment ? payment === "CARD" ? "Karte" : "Bar" : "Gesamt"} · {euro(items.reduce((sum, i) => sum + i.quantity * i.priceCents, 0))}</strong>
+    {ticket.guest && <div className="text-right text-sm">
+      <p>Zwischensumme · {euro(subtotal)}</p>
+      <p>Bella-Card ({percent} %) · −{euro(discount)}</p>
+    </div>}
+    <strong className="text-right">{payment ? payment === "CARD" ? "Karte" : "Bar" : "Gesamt"} · {euro(total)}</strong>
     {status !== "FINISHED" && <form action={action} className="flex flex-wrap justify-end gap-2">
       <input type="hidden" name="id" value={ticket.id} />
       <input type="hidden" name="action" value={status === "OPEN" ? "serve" : status === "SERVED" ? "pay" : "finish"} />
@@ -38,18 +47,21 @@ function Bill({ ticket, location }: { ticket: Receipt; location: string }) {
   </article>;
 }
 
-export function Orders({ sites, employees, dishes, tickets }: {
+export function Orders({ sites, employees, dishes, tickets, guests }: {
+  guests: Member[];
   sites: Site[]; employees: Employee[]; dishes: MenuDish[]; tickets: Receipt[];
 }) {
   const [siteId, setSite] = useState(sites[0].id);
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState("");
+  const [member, selectMember] = useState<Member | null>(null);
   const [qty, setQty] = useState<Record<number, string>>({});
   const [table, setTable] = useState("");
   const [employee, setEmployee] = useState("");
   const [error, action, pending] = useActionState(async (previous: string, form: FormData) => {
     const message = await submitOrder(previous, form);
     if (!message) {
+      selectMember(null);
       setQty({});
       setTable("");
       setFilter(siteId);
@@ -89,6 +101,7 @@ export function Orders({ sites, employees, dishes, tickets }: {
                 </select>
               </label>
             </div>
+            <GuestPicker guests={guests} selected={member} onSelect={selectMember} />
             <div className="flex justify-between muted"><span>Gericht · Einzelpreis</span>Menge</div>
             {menu.map(d => <label key={d.id} className="grid grid-cols-[1fr_5rem] items-center gap-3">
               <span className="wrap-anywhere">{d.name}<small className="block muted">{euro(d.price)}</small></span>
@@ -98,7 +111,7 @@ export function Orders({ sites, employees, dishes, tickets }: {
             </label>)}
             {!menu.length && <p className="empty">Für diesen Standort gibt es noch keine Gerichte. <a className="underline" href="/speisekarte">Speisekarte pflegen</a></p>}
             {error && <p className="field-error" role="alert">{error}</p>}
-            <strong className="text-right">Gesamt · {euro(menu.reduce((sum, d) => sum + d.price * Number(qty[d.id] || 0), 0))}</strong>
+            <strong className="text-right">Zwischensumme · {euro(menu.reduce((sum, d) => sum + d.price * Number(qty[d.id] || 0), 0))}</strong>
             <button disabled={!menu.length || pending} className="primary">{pending ? "Wird gespeichert …" : "Bestellung speichern"}</button>
           </fieldset>
         </form>
